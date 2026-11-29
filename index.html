@@ -59,10 +59,21 @@
       '<stop offset="0" stop-color="' + look.base[0] + '"/><stop offset="0.5" stop-color="' + look.base[1] + '"/><stop offset="1" stop-color="' + look.base[2] + '"/></linearGradient>';
     (look.pools || []).forEach(function (p, i) {
       svg += '<radialGradient id="p' + i + '" cx="' + p.x + '" cy="' + p.y + '" r="' + p.r + '" gradientUnits="userSpaceOnUse">' +
-        '<stop offset="0" stop-color="' + p.color + '" stop-opacity="' + p.opacity + '"/><stop offset="1" stop-color="' + p.color + '" stop-opacity="0"/></radialGradient>';
+        '<stop offset="0" stop-color="' + p.color + '" stop-opacity="' + p.opacity + '"/><stop offset="0.55" stop-color="' + p.color + '" stop-opacity="' + (p.opacity * 0.22) + '"/><stop offset="1" stop-color="' + p.color + '" stop-opacity="0"/></radialGradient>';
     });
     svg += '</defs><rect width="1600" height="900" fill="url(#g)"/>';
     (look.pools || []).forEach(function (_, i) { svg += '<rect width="1600" height="900" fill="url(#p' + i + ')"/>'; });
+    // A drawn landscape, if the background has one: plain shapes the phone sends, painted in the slide's own colours.
+    if (look.art && look.art.length) {
+      svg += '<g transform="' + (look.artAt || 'translate(0 230) scale(4)') + '">';
+      look.art.forEach(function (s) {
+        var paint = s[s.length - 2], o = s[s.length - 1] * (paint === 'l' ? (look.artLight || 0.22) : (look.artLand || 1.5));
+        var fill = paint === 'l' ? look.mark : look.ink;
+        if (s[0] === 'c') svg += '<circle cx="' + Number(s[1]) + '" cy="' + Number(s[2]) + '" r="' + Number(s[3]) + '" fill="' + fill + '" fill-opacity="' + o + '"/>';
+        else svg += '<path d="' + String(s[1]).replace(/[^A-Za-z0-9 .,\-]/g, '') + '" fill="' + fill + '" fill-opacity="' + o + '"/>';
+      });
+      svg += '</g>';
+    }
     ground.innerHTML = svg;
   }
 
