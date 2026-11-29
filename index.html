@@ -137,14 +137,33 @@
     }
   }
 
+  // Music: the phone says which recording and whether it plays; the TV plays it from its own speakers.
+  var player = new Audio();
+  var soundUrl = null;
+  var context = null;
+  function tell(data) { try { if (context) context.sendCustomMessage(NAMESPACE, undefined, data); } catch (e) {} }
+  player.addEventListener('ended', function () { tell({ audio: 'ended' }); });
+  player.addEventListener('error', function () { if (soundUrl) tell({ audio: 'error' }); });
+  function sound(a) {
+    if (!a || !a.url) { if (soundUrl) { player.pause(); soundUrl = null; } return; }
+    if (a.url !== soundUrl) { soundUrl = a.url; player.src = a.url; }
+    if (a.playing && player.paused) { var p = player.play(); if (p && p.catch) p.catch(function () { tell({ audio: 'error' }); }); }
+    if (!a.playing && !player.paused) player.pause();
+  }
+
   var last = { idle: true };
-  function show(data) { last = data; draw(data); }
+  function show(data) {
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { return; } }
+    last = data;
+    draw(data);
+    sound(data && !data.idle ? data.audio : null);
+  }
   show(last);
   // Draw again once the fonts arrive, since the fit depends on them.
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(last); });
 
   if (window.cast && cast.framework) {
-    var context = cast.framework.CastReceiverContext.getInstance();
+    context = cast.framework.CastReceiverContext.getInstance();
     var options = new cast.framework.CastReceiverOptions();
     options.disableIdleTimeout = true;       // a slide stays up for as long as it is wanted
     options.skipPlayersLoad = true;          // no video or audio is played here
