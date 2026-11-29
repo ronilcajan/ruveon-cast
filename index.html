@@ -1,0 +1,158 @@
+<!doctype html>
+<!--
+  The page a TV shows while Ruveon casts to it. It holds no words of its own: the phone sends each slide
+  as a message on the local network, and this page draws it to fill the TV. Sizes are in vh, so one
+  slide looks the same on any 16:9 screen.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruveon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Newsreader:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
+<script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-family: Manrope, sans-serif; color: #F6F1E7; }
+  #ground { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #slide { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 0 6vh; box-sizing: border-box; transition: opacity .26s; }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 0; }
+  .bar { height: 15vh; display: flex; align-items: center; gap: 2.5vh; flex: none; }
+  .badge { height: 8vh; min-width: 8vh; border-radius: 4vh; padding: 0 2.2vh; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 4.2vh; }
+  .heading { flex: 1; font-weight: 600; font-size: 5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .label { font-weight: 600; font-size: 4.6vh; white-space: nowrap; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+  .rule { height: 2px; flex: none; }
+  .line { font-family: Newsreader, Georgia, serif; white-space: nowrap; line-height: 1.26; transform-origin: center; }
+  .foot { height: 9vh; flex: none; display: flex; align-items: center; justify-content: space-between; }
+  .brand { font-weight: 700; font-size: 3.2vh; letter-spacing: .5vh; }
+  .count { font-weight: 500; font-size: 3.4vh; font-variant-numeric: tabular-nums; }
+  .eyebrow { font-weight: 500; font-size: 5.5vh; letter-spacing: .8vh; text-transform: uppercase; }
+  .title { font-family: Newsreader, Georgia, serif; font-size: 17vh; line-height: 20vh; margin-top: 2vh; max-width: 100%; }
+  .dash { width: 12vh; height: .5vh; margin: 4vh 0; }
+  .sub { font-size: 4.5vh; }
+</style>
+</head>
+<body>
+<svg id="ground" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"></svg>
+<div id="slide"></div>
+<script>
+  var NAMESPACE = 'urn:x-cast:app.ruveon.slide';
+  var REST = { base: ['#23478A', '#152B55', '#070C18'], pools: [], ink: '#F6F1E7', quiet: 'rgba(246,241,231,0.55)', mark: '#E6D3A3', onMark: '#0A0F1A', line: 'rgba(230,211,163,0.35)' };
+  var ground = document.getElementById('ground');
+  var slideEl = document.getElementById('slide');
+  var lastLook = '';
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function paint(look) {
+    var key = JSON.stringify(look);
+    if (key === lastLook) return;
+    lastLook = key;
+    var svg = '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="' + look.base[0] + '"/><stop offset="0.5" stop-color="' + look.base[1] + '"/><stop offset="1" stop-color="' + look.base[2] + '"/></linearGradient>';
+    (look.pools || []).forEach(function (p, i) {
+      svg += '<radialGradient id="p' + i + '" cx="' + p.x + '" cy="' + p.y + '" r="' + p.r + '" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0" stop-color="' + p.color + '" stop-opacity="' + p.opacity + '"/><stop offset="1" stop-color="' + p.color + '" stop-opacity="0"/></radialGradient>';
+    });
+    svg += '</defs><rect width="1600" height="900" fill="url(#g)"/>';
+    (look.pools || []).forEach(function (_, i) { svg += '<rect width="1600" height="900" fill="url(#p' + i + ')"/>'; });
+    ground.innerHTML = svg;
+  }
+
+  function foot(look, at, count) {
+    var f = el('div', 'foot');
+    f.style.color = look.quiet;
+    f.appendChild(el('div', 'brand', 'RUVEON'));
+    if (count) f.appendChild(el('div', 'count', at + ' / ' + count));
+    return f;
+  }
+
+  function draw(data) {
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { return; } }
+    if (!data) return;
+    var look = data.look || REST;
+    paint(look);
+    slideEl.innerHTML = '';
+    var s = data.idle ? { kind: 'title', title: 'Ruveon', subtitle: 'Grow closer to God' } : data.slide;
+    if (!s) return;
+
+    if (s.kind === 'lines') {
+      var bar = el('div', 'bar');
+      if (s.badge) { var b = el('div', 'badge', s.badge); b.style.background = look.mark; b.style.color = look.onMark; bar.appendChild(b); }
+      var h = el('div', 'heading', s.heading); h.style.color = look.ink; bar.appendChild(h);
+      var l = el('div', 'label', s.label); l.style.color = look.mark; bar.appendChild(l);
+      slideEl.appendChild(bar);
+      var rule = el('div', 'rule'); rule.style.background = look.line; slideEl.appendChild(rule);
+      var box = el('div', 'center');
+      slideEl.appendChild(box);
+      (s.lines || []).forEach(function (text) {
+        var line = el('div', 'line', text);
+        line.style.color = look.ink;
+        line.style.fontSize = (s.size * 100) + 'vh';
+        if (s.italic) line.style.fontStyle = 'italic';
+        box.appendChild(line);
+      });
+      slideEl.appendChild(foot(look, data.at, data.count));
+      fit(box);
+    } else {
+      var c = el('div', 'center');
+      if (s.kind === 'empty') {
+        var t = el('div', 'sub', s.text); t.style.color = look.quiet; t.style.fontSize = '5vh'; c.appendChild(t);
+      } else {
+        if (s.eyebrow) { var e = el('div', 'eyebrow', s.eyebrow); e.style.color = look.mark; c.appendChild(e); }
+        var title = el('div', 'title', s.title); title.style.color = look.ink; c.appendChild(title);
+        var dash = el('div', 'dash'); dash.style.background = look.mark; c.appendChild(dash);
+        if (s.subtitle) { var sub = el('div', 'sub', s.subtitle); sub.style.color = look.quiet; c.appendChild(sub); }
+      }
+      slideEl.appendChild(c);
+      slideEl.appendChild(foot(look, data.at, data.idle ? 0 : data.count));
+      if (s.kind === 'title') shrinkTitle(c.querySelector('.title'), c);
+    }
+  }
+
+  // The phone sizes the words by estimate. If the TV's font runs wider or taller, bring the whole block down to fit.
+  function fit(box) {
+    var lines = box.querySelectorAll('.line');
+    if (!lines.length) return;
+    var widest = 0, tall = 0;
+    lines.forEach(function (x) { widest = Math.max(widest, x.scrollWidth); tall += x.offsetHeight; });
+    var k = Math.min(1, box.clientWidth / widest, box.clientHeight / tall);
+    if (k < 1) lines.forEach(function (x) { x.style.fontSize = (parseFloat(x.style.fontSize) * k * 0.99) + 'vh'; });
+  }
+
+  function shrinkTitle(title, box) {
+    if (!title) return;
+    var size = 17;
+    while (size > 6 && (title.offsetHeight > box.clientHeight * 0.62 || title.scrollWidth > box.clientWidth)) {
+      size -= 1;
+      title.style.fontSize = size + 'vh';
+      title.style.lineHeight = (size * 1.18) + 'vh';
+    }
+  }
+
+  var last = { idle: true };
+  function show(data) { last = data; draw(data); }
+  show(last);
+  // Draw again once the fonts arrive, since the fit depends on them.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(last); });
+
+  if (window.cast && cast.framework) {
+    var context = cast.framework.CastReceiverContext.getInstance();
+    var options = new cast.framework.CastReceiverOptions();
+    options.disableIdleTimeout = true;       // a slide stays up for as long as it is wanted
+    options.skipPlayersLoad = true;          // no video or audio is played here
+    options.customNamespaces = {};
+    options.customNamespaces[NAMESPACE] = cast.framework.system.MessageType.JSON;
+    context.addCustomMessageListener(NAMESPACE, function (event) { show(event.data); });
+    context.start(options);
+  }
+</script>
+</body>
+</html>
